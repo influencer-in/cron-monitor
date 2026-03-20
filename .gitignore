@@ -1,0 +1,19 @@
+# Local config (optional: keep secrets out of git — copy from config.example.py)
+config.local.py
+
+# Runtime / environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+*.db
+*.sqlite3
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

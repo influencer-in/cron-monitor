@@ -1,0 +1,36 @@
+[Unit]
+Description=cron-monitor — ECS cron task observer daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Adjust the path to wherever you unzipped cron-monitor
+WorkingDirectory=/opt/cron-monitor
+
+# Use the virtualenv Python
+ExecStart=/opt/cron-monitor/.venv/bin/python monitor.py
+
+# Restart automatically on crash (not on clean stop)
+Restart=on-failure
+RestartSec=15
+
+# EC2 instance role credentials via IMDSv2 (no keys in the repo).
+Environment=PYTHONUNBUFFERED=1
+# Optional: put KEY=value lines in /etc/cron-monitor.env (not in git), then:
+#   EnvironmentFile=-/etc/cron-monitor.env
+# See README / config.py for CRON_MONITOR_* variable names.
+
+# Run as a non-root user (create with: sudo useradd -r -s /bin/false cronmon)
+User=cronmon
+Group=cronmon
+
+# stdout/stderr go to the systemd journal
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cron-monitor
+
+# Resource limits — the daemon is very lightweight
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
