@@ -9,6 +9,8 @@ Covers:
 """
 
 import logging
+import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import boto3
@@ -18,6 +20,9 @@ import config
 
 log = logging.getLogger(__name__)
 
+# Throttle repeated PI auth failure logs (same message every hour at most).
+_pi_not_authorized_last_log = 0.0
+
 # ---------------------------------------------------------------------------
 # Boto3 client cache (one session per process)
 # ---------------------------------------------------------------------------
@@ -26,9 +31,34 @@ _session = None
 
 
 def _get_session() -> boto3.Session:
+    """
+    Build a single boto3 Session for the process.
+
+    Credentials (first match wins):
+
+    1. ``CRON_MONITOR_AWS_ACCESS_KEY_ID`` + ``CRON_MONITOR_AWS_SECRET_ACCESS_KEY``
+       (optional ``CRON_MONITOR_AWS_SESSION_TOKEN``) — explicit, namespaced env vars.
+    2. Otherwise the default AWS credential chain: ``AWS_ACCESS_KEY_ID`` /
+       ``AWS_SECRET_ACCESS_KEY`` / ``AWS_SESSION_TOKEN``, shared credentials file,
+       EC2 instance profile, etc.
+    """
     global _session
     if _session is None:
-        _session = boto3.Session(region_name=config.AWS_REGION)
+        key = os.environ.get("CRON_MONITOR_AWS_ACCESS_KEY_ID")
+        secret = os.environ.get("CRON_MONITOR_AWS_SECRET_ACCESS_KEY")
+        token = os.environ.get("CRON_MONITOR_AWS_SESSION_TOKEN")
+        if key and secret:
+            kwargs = {
+                "region_name": config.AWS_REGION,
+                "aws_access_key_id": key.strip(),
+                "aws_secret_access_key": secret.strip(),
+            }
+            if token and str(token).strip():
+                kwargs["aws_session_token"] = token.strip()
+            _session = boto3.Session(**kwargs)
+        else:
+            # Standard AWS_* env vars, ~/.aws/credentials, IAM role, etc.
+            _session = boto3.Session(region_name=config.AWS_REGION)
     return _session
 
 
@@ -250,6 +280,7 @@ def fetch_pi_metrics(period_seconds: int = 60) -> list[dict]:
     Each host_ip matches an ECS task's private_ip stored in cron_runs, giving
     per-cron DB load attribution even when multiple crons run simultaneously.
     """
+    global _pi_not_authorized_last_log
     identifier = normalize_pi_resource_identifier(config.PI_RESOURCE_ID)
     if not identifier:
         return []
@@ -277,7 +308,28 @@ def fetch_pi_metrics(period_seconds: int = 60) -> list[dict]:
             PeriodInSeconds=period_seconds,
         )
     except ClientError as exc:
-        log.warning("Performance Insights query failed: %s", exc)
+        err = exc.response.get("Error", {}) if exc.response else {}
+        code = err.get("Code", "")
+        if code == "NotAuthorizedException":
+            now = time.monotonic()
+            if now - _pi_not_authorized_last_log >= 3600:
+                _pi_not_authorized_last_log = now
+                log.warning(
+                    "Performance Insights NotAuthorizedException for resource %r — "
+                    "the IAM principal cannot read PI for this DB in this account. "
+                    "Fix: (1) Run `aws sts get-caller-identity` and confirm Account "
+                    "matches the RDS console account. (2) Attach managed policy "
+                    "`AmazonRDSPerformanceInsightsReadOnly` to the EC2 instance role "
+                    "or IAM user (or add pi:GetResourceMetrics + pi:DescribeDimensionKeys). "
+                    "(3) Confirm PI_RESOURCE_ID is the writer DbiResourceId from "
+                    "DescribeDBInstances. Raw error: %s",
+                    identifier,
+                    err.get("Message", exc),
+                )
+            else:
+                log.debug("PI GetResourceMetrics NotAuthorizedException (suppressed)")
+        else:
+            log.warning("Performance Insights query failed: %s", exc)
         return []
 
     rows = []

@@ -5,6 +5,9 @@
 # or Docker without editing files).
 #
 #   CRON_MONITOR_AWS_REGION
+#   CRON_MONITOR_AWS_ACCESS_KEY_ID     (optional; or use standard AWS_ACCESS_KEY_ID)
+#   CRON_MONITOR_AWS_SECRET_ACCESS_KEY
+#   CRON_MONITOR_AWS_SESSION_TOKEN       (optional, for temporary creds)
 #   CRON_MONITOR_ECS_CLUSTER          (required)
 #   CRON_MONITOR_RDS_CLUSTER_ID         (optional; CloudWatch RDS metrics)
 #   CRON_MONITOR_PI_RESOURCE_ID         (optional; per-host DB load in reports)

@@ -100,11 +100,37 @@ Instead of editing `config.py`, you can set variables (e.g. in **systemd** with
 `Environment=` or an `EnvironmentFile=`). See comments at the top of
 [`config.py`](config.py) for names (`CRON_MONITOR_ECS_CLUSTER`, etc.).
 
+### AWS credentials (IAM role, access keys, or profile)
+
+The daemon uses **boto3’s default credential chain** unless you set the
+namespaced keys below.
+
+| Method | What to set |
+|--------|-------------|
+| **Access keys (standard)** | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional `AWS_SESSION_TOKEN` |
+| **Access keys (cron-monitor only)** | `CRON_MONITOR_AWS_ACCESS_KEY_ID`, `CRON_MONITOR_AWS_SECRET_ACCESS_KEY`, optional `CRON_MONITOR_AWS_SESSION_TOKEN` — these override the chain when both ID and secret are present |
+| **EC2 instance profile** | Attach an IAM role; leave key env vars unset |
+| **Shared credentials file** | `~/.aws/credentials` and optional `AWS_PROFILE` |
+
+Set `CRON_MONITOR_AWS_REGION` or `AWS_REGION` so the region matches your ECS/RDS region.
+
+**systemd example** (file not in git; restrict permissions: `chmod 600 /etc/cron-monitor.env`):
+
+```ini
+# /etc/cron-monitor.env
+CRON_MONITOR_ECS_CLUSTER=my-cluster
+CRON_MONITOR_AWS_REGION=ap-south-1
+CRON_MONITOR_AWS_ACCESS_KEY_ID=AKIA...
+CRON_MONITOR_AWS_SECRET_ACCESS_KEY=...
+# optional: CRON_MONITOR_AWS_SESSION_TOKEN=...
+```
+
+Then in the unit file: `EnvironmentFile=-/etc/cron-monitor.env` (see [`monitor.service`](monitor.service)).
+
 ## Public repo / security
 
-- **No AWS credentials** belong in this repository. Use an **IAM role** on the
-  EC2 instance (recommended) or instance-local `~/.aws/credentials` (not
-  committed).
+- **Never commit** access keys. Prefer an **IAM role** on EC2, or **environment
+  variables** / **`EnvironmentFile`** on the server (mode `600`).
 - The SQLite file contains **internal IPs**, task IDs, and **management command
   names** — restrict filesystem permissions (e.g. `chmod 600 cron_monitor.db`,
   run the daemon as a dedicated user).
@@ -126,6 +152,22 @@ ecs:ListClusters              (discover.py only)
 ecs:DescribeClusters          (discover.py only)
 sts:GetCallerIdentity         (discover.py credential check only)
 ```
+
+Easiest fix for PI: attach the AWS managed policy **`AmazonRDSPerformanceInsightsReadOnly`**
+to the **same IAM user or role** that the monitor uses (EC2 instance role or the principal
+behind `~/.aws/credentials`).
+
+### Troubleshooting: `NotAuthorizedException` on Performance Insights
+
+Message like *“The specified resource is not authorized for this account”* usually means one of:
+
+1. **Wrong AWS account** — The profile in `~/.aws/credentials` (or the EC2 instance role) is not in the **same account** as the Aurora instance. Run `aws sts get-caller-identity` and compare **Account** to the account ID in the RDS console ARN.
+
+2. **Missing PI permissions** — Add **`AmazonRDSPerformanceInsightsReadOnly`** to that user/role, or at minimum `pi:GetResourceMetrics` and `pi:DescribeDimensionKeys` (often scoped to `*` for PI).
+
+3. **Wrong resource id** — `PI_RESOURCE_ID` must be the **writer** instance’s `DbiResourceId` from `DescribeDBInstances` / RDS **Configuration → Resource ID**, not the cluster id.
+
+Until PI works, the daemon still records **ECS cron runs** and **RDS CloudWatch** metrics; only **per-host DB load** (`pi_metrics` / `attribution` report) stays empty.
 
 ## Reports
 

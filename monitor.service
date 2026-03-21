@@ -14,11 +14,11 @@ ExecStart=/opt/cron-monitor/.venv/bin/python monitor.py
 Restart=on-failure
 RestartSec=15
 
-# EC2 instance role credentials via IMDSv2 (no keys in the repo).
+# Credentials: EC2 instance role, or set keys in EnvironmentFile (see README).
 Environment=PYTHONUNBUFFERED=1
-# Optional: put KEY=value lines in /etc/cron-monitor.env (not in git), then:
-#   EnvironmentFile=-/etc/cron-monitor.env
-# See README / config.py for CRON_MONITOR_* variable names.
+# Uncomment after creating the file (chmod 600). Supports CRON_MONITOR_* and
+# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / CRON_MONITOR_AWS_* etc.
+# EnvironmentFile=-/etc/cron-monitor.env
 
 # Run as a non-root user (create with: sudo useradd -r -s /bin/false cronmon)
 User=cronmon
