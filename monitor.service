@@ -4,32 +4,25 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-# Path to wherever you deployed cron-monitor (adjust if different)
 WorkingDirectory=/home/ubuntu/cron-monitor
 
-# Use the virtualenv Python
-ExecStart=export $(cat /home/ubuntu/cron-monitor/.env | xargs) && /home/ubuntu/venv/bin/python3 monitor.py
+# Load environment variables from .env file (one KEY=value per line, no 'export')
+EnvironmentFile=/home/ubuntu/cron-monitor/.env
 
-# Restart on crash or non-zero exit; also restart if killed by OOM or signal
+# Use the virtualenv Python
+ExecStart=/home/ubuntu/cron-monitor/venv/bin/python3 monitor.py
+
+# Restart on crash or non-zero exit
 Restart=on-failure
 RestartSec=15
 
-# Also restart on clean exit (in case monitor.py returns 0 unexpectedly)
-# Uncomment the next two lines if you want that behaviour:
-# Restart=always
-# RestartSec=15
-
-# Credentials: put KEY=value lines in /etc/cron-monitor.env (chmod 600)
-# then uncomment the EnvironmentFile line below.
 Environment=PYTHONUNBUFFERED=1
-# EnvironmentFile=-/etc/cron-monitor.env
 
 # stdout/stderr go to the systemd journal (sudo journalctl -u cron-monitor -f)
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=cron-monitor
 
-# Lightweight process — cap memory to be safe
 MemoryMax=256M
 
 [Install]
