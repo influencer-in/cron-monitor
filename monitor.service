@@ -8,7 +8,7 @@ Wants=network-online.target
 WorkingDirectory=/home/ubuntu/cron-monitor
 
 # Use the virtualenv Python
-ExecStart=/home/ubuntu/cron-monitor/.venv/bin/python monitor.py
+ExecStart=/home/ubuntu/cron-monitor/venv/bin/python3 monitor.py
 
 # Restart on crash or non-zero exit; also restart if killed by OOM or signal
 Restart=on-failure
