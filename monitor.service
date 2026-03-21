@@ -10,7 +10,7 @@ WorkingDirectory=/home/ubuntu/cron-monitor
 EnvironmentFile=/home/ubuntu/cron-monitor/.env
 
 # Use the virtualenv Python
-ExecStart=/home/ubuntu/cron-monitor/venv/bin/python3 monitor.py
+ExecStart=/home/ubuntu/venv/bin/python3 monitor.py
 
 # Restart on crash or non-zero exit
 Restart=on-failure
